@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BTCUSD AI Scalping Dashboard</title>
+<script src="https://unpkg.com/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+:root{--bg:#090f1b;--panel:#111b2b;--line:#24344b;--muted:#91a3bb;--text:#edf4ff;--green:#20c997;--red:#ff647c;--gold:#ffc857}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,Arial}
+header{padding:16px 20px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+h1{font-size:19px;margin:0}small,.muted{color:var(--muted)}.pill{border:1px solid var(--line);border-radius:20px;padding:6px 10px;color:var(--muted)}
+main{max-width:1500px;margin:auto;padding:14px;display:grid;gap:12px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
+.metric{font-size:23px;font-weight:700;margin-top:6px}.green{color:var(--green)}.red{color:var(--red)}.gold{color:var(--gold)}
+h2{font-size:14px;margin:0 0 12px;color:#c9d8eb}.chart{height:360px;width:100%}
+.two{display:grid;grid-template-columns:1.3fr 1fr;gap:12px}
+table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:7px 5px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
+.scroll{max-height:250px;overflow:auto}.signal{font-size:28px;font-weight:800}.note{font-size:12px;color:var(--muted);line-height:1.5}
+.bar{height:8px;background:#26354a;border-radius:8px;overflow:hidden}.bar span{display:block;height:100%;background:var(--green)}
+footer{padding:8px 16px 22px;color:var(--muted);font-size:12px;line-height:1.6}
+@media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.two{grid-template-columns:1fr}.chart{height:300px}}
+@media(max-width:520px){.grid{grid-template-columns:1fr 1fr}main{padding:8px}.panel{padding:10px}.metric{font-size:19px}.chart{height:260px}}
+</style></head>
+<body>
+<header><div><h1>₿ BTCUSD AI Scalping Dashboard</h1><small>Public Live Data · Analysis Only · No Auto Trading</small></div><div class="pill" id="connection">Connecting…</div></header>
+<main>
+<section class="grid">
+ <div class="panel"><small>BTCUSD Live Price</small><div class="metric" id="price">--</div><small id="updated">Waiting for feed</small></div>
+ <div class="panel"><small>AI Decision</small><div class="signal gold" id="side">WAIT</div><small id="score">Signal score: 0/100</small></div>
+ <div class="panel"><small>CVD (session since server start)</small><div class="metric" id="cvd">--</div><small>Delta public trades</small></div>
+ <div class="panel"><small>Orderbook Imbalance</small><div class="metric" id="imbalance">--</div><small>Top 15 bid vs ask notional</small></div>
+</section>
+<section class="panel"><h2>BTCUSD Live Candlestick · 5m</h2><div id="chart" class="chart"></div></section>
+<section class="two">
+ <div class="panel"><h2>Liquidity Heatmap · Delta L2</h2><div class="scroll"><table><thead><tr><th>Side</th><th>Price</th><th>Contracts</th><th>Notional (USD approx.)</th></tr></thead><tbody id="book"></tbody></table></div><p class="note">Top 15 visible order-book levels only. Displayed liquidity can be cancelled; it is not guaranteed support/resistance.</p></div>
+ <div class="panel"><h2>AI Trade Plan · Rule-based Beta</h2><div class="grid" style="grid-template-columns:repeat(2,1fr)"><div><small>Entry</small><div id="entry" class="metric">--</div></div><div><small>Stop Loss</small><div id="sl" class="metric red">--</div></div><div><small>Target 1</small><div id="tp1" class="metric green">--</div></div><div><small>Target 2</small><div id="tp2" class="metric green">--</div></div></div><p id="reason" class="note">Waiting for sufficient live data.</p><p class="note">75/100 threshold. Not a verified win probability or financial advice.</p></div>
+</section>
+<section class="two">
+ <div class="panel"><h2>Footprint · Price-wise Buy / Sell Volume</h2><div class="scroll"><table><thead><tr><th>Price bucket</th><th>Buy</th><th>Sell</th><th>Delta</th></tr></thead><tbody id="footprint"></tbody></table></div><p class="note">Approximate buckets of $10; trade side is inferred from Delta buyer-role field.</p></div>
+ <div class="panel"><h2>Liquidation Heatmap · Blockmetric</h2><div id="liqstatus" class="muted">Waiting for public heatmap…</div><div id="liqsummary" class="scroll note"></div><p class="note">Tracked multi-venue positions only. Not a complete map of Delta Exchange liquidations.</p></div>
+</section>
+<section class="panel"><h2>Data & Safety</h2><div class="note" id="notes"></div><p class="note gold">यह संस्करण केवल AI-जैसा rule-based analysis देता है। कोई order placement, account login या trading API नहीं है। Live data feed fail होने पर WAIT/STALE मानें।</p></section>
+</main>
+<footer>Public market data may be delayed, incomplete or disconnected. Never trade from a stale feed. Test signals on paper before relying on them.</footer>
+<script>
+const $=id=>document.getElementById(id);
+const chart=LightweightCharts.createChart($('chart'),{layout:{background:{color:'#111b2b'},textColor:'#91a3bb'},grid:{vertLines:{color:'#24344b'},horzLines:{color:'#24344b'}},rightPriceScale:{borderColor:'#24344b'},timeScale:{borderColor:'#24344b',timeVisible:true},crosshair:{mode:1}});
+const series=chart.addCandlestickSeries({upColor:'#20c997',downColor:'#ff647c',borderVisible:false,wickUpColor:'#20c997',wickDownColor:'#ff647c'});
+window.addEventListener('resize',()=>chart.applyOptions({width:$('chart').clientWidth}));
+function money(v){return v==null?'--':Number(v).toLocaleString('en-US',{maximumFractionDigits:2})}
+function render(s){
+ $('connection').textContent=s.connected?'● Delta Live':'○ Disconnected';$('connection').style.color=s.connected?'#20c997':'#ff647c';
+ $('price').textContent=money(s.price);$('updated').textContent=s.last_update?'Updated '+new Date(s.last_update*1000).toLocaleTimeString():'Waiting for feed';
+ $('cvd').textContent=money(s.cvd);$('cvd').className='metric '+(s.cvd>=0?'green':'red');
+ const bids=s.orderbook?.bids||[], asks=s.orderbook?.asks||[];
+ const b=bids.reduce((a,x)=>a+Number(x[0])*Number(x[1]),0),a=asks.reduce((v,x)=>v+Number(x[0])*Number(x[1]),0),imb=(b+a)?(b-a)/(b+a):0;
+ $('imbalance').textContent=(imb*100).toFixed(1)+'%';$('imbalance').className='metric '+(imb>=0?'green':'red');
+ const sig=s.signal||{};$('side').textContent=sig.side||'WAIT';$('side').className='signal '+(sig.side==='BUY'?'green':sig.side==='SELL'?'red':'gold');
+ $('score').textContent='Signal score: '+(sig.score||0)+'/100 · Buy '+(sig.buy_score||0)+' / Sell '+(sig.sell_score||0);
+ $('entry').textContent=money(sig.entry);$('sl').textContent=money(sig.sl);$('tp1').textContent=money(sig.tp1);$('tp2').textContent=money(sig.tp2);$('reason').textContent=sig.reason||'No signal';
+ let rows='';[...bids.map(x=>['BUY',x]),...asks.map(x=>['SELL',x])].forEach(([side,x])=>{rows+=`<tr><td class="${side==='BUY'?'green':'red'}">${side}</td><td>${money(x[0])}</td><td>${money(x[1])}</td><td>${money(Number(x[0])*Number(x[1]))}</td></tr>`});$('book').innerHTML=rows||'<tr><td colspan="4">No order book data</td></tr>';
+ const fp=s.footprint||{};$('footprint').innerHTML=Object.entries(fp).map(([p,v])=>`<tr><td>${money(p)}</td><td class="green">${money(v.buy)}</td><td class="red">${money(v.sell)}</td><td>${money(v.delta)}</td></tr>`).join('')||'<tr><td colspan="4">Waiting for trades</td></tr>';
+ const cs=s.candles?.['5m']||[];if(cs.length){series.setData(cs.slice(-250));}
+ $('liqstatus').textContent='Status: '+(s.liquidation_status||'waiting');
+ const liq=s.liquidation;
+ $('liqsummary').textContent=liq?JSON.stringify(liq.data||liq).slice(0,1500):'Public liquidation map data not received yet.';
+ $('notes').innerHTML=(s.data_notes||[]).map(n=>'• '+n).join('<br>');
+}
+const proto=location.protocol==='https:'?'wss':'ws';let socket;
+function connect(){socket=new WebSocket(`${proto}://${location.host}/ws`);socket.onmessage=e=>{try{render(JSON.parse(e.data))}catch(_){}};
+socket.onclose=()=>{ $('connection').textContent='Reconnecting…';setTimeout(connect,4000)};socket.onerror=()=>socket.close();}
+connect();
+fetch('/api/state').then(r=>r.json()).then(render).catch(()=>{});
+</script></body></html>
